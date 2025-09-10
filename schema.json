@@ -127,6 +127,10 @@
                 "atomicDeployments": {
                     "description": "Provision a new bucket on each deployment.",
                     "type": "boolean"
+                },
+                "enableAcl": {
+                    "description": "Enable S3 bucket ACLs. When disabled, bucket policies will be used instead. Defaults to true.",
+                    "type": "boolean"
                 }
             },
             "requiredInputs": [

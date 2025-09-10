@@ -41,6 +41,7 @@ export interface WebsiteArgs {
     subdomain?: string;
     atomicDeployments?: boolean;
     addWebsiteVersionHeader?: boolean;
+    enableAcl?: boolean;
 }
 
 /**
@@ -63,6 +64,10 @@ export class Website extends pulumi.ComponentResource {
     constructor (name: string, args: WebsiteArgs, opts?: pulumi.CustomResourceOptions) {
         super("pulumi-aws-static-website:index:Website", name, args, opts);
         this.args = args;
+
+        if (args.enableAcl === undefined) {
+            args.enableAcl = true;
+        }
 
         this.resourceOptions = {
             parent: this,
@@ -236,7 +241,7 @@ export class Website extends pulumi.ComponentResource {
             bucketName,
             {
                 bucket: bucketName,
-                acl: "private",
+                acl: this.args.enableAcl ? "private" : undefined,
                 forceDestroy: true,
             },
             this.resourceOptions);
@@ -268,7 +273,7 @@ export class Website extends pulumi.ComponentResource {
                     {
                         key: relativeFilePath,
 
-                        acl: "public-read",
+                        acl: this.args.enableAcl ? "public-read" : undefined,
                         bucket,
                         contentType: mime.getType(filePath) || undefined,
                         source: new pulumi.asset.FileAsset(filePath),
@@ -286,9 +291,10 @@ export class Website extends pulumi.ComponentResource {
 
         const destinationBucketURI = bucket.bucket.apply((b) => `s3://${b}`);
 
+        const aclFlag = this.args.enableAcl ? "--acl public-read" : "";
         const cmd = process.platform === "win32" ?
             this.buildWindowsCMD(rootDir, destinationBucketURI, bucket.region) :
-            `aws s3 sync "$BUILD_DIR" "$DESTINATION_BUCKET" --acl public-read --delete --quiet --region "$REGION"`;
+            `aws s3 sync "$BUILD_DIR" "$DESTINATION_BUCKET" ${aclFlag} --delete --quiet --region "$REGION"`;
 
         new local.Command("sync_bucket", {
             create: cmd,
@@ -309,7 +315,8 @@ export class Website extends pulumi.ComponentResource {
         // Since windows decided to use backslashes for filepaths and backslashes are escape characters everywhere else in the world, replace
         // "\" with "\\" because the single backslash gets removed so we need to re-escape it :eye-roll:
         const dir = buildDir.replace(/\\/g, "\\\\");
-        return pulumi.interpolate `aws s3 sync ${buildDir} ${destinationBucket} --acl public-read --delete --quiet --region ${region}`;
+        const aclFlag = this.args.enableAcl ? "--acl public-read" : "";
+        return pulumi.interpolate `aws s3 sync ${dir} ${destinationBucket} ${aclFlag} --delete --quiet --region ${region}`;
     }
 
     // Provision CloudFront CDN.
